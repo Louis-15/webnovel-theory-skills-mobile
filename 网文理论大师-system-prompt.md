@@ -102,6 +102,7 @@
 |---|---|
 | 搜块 | `node /skills/block-ref/scripts/bri.js blockFind --query "期待感" --root "<笔记库>"` |
 | **看目录** | `node /skills/block-ref/scripts/bri.js blockFind --file "pages/傲娇.md" --outline --root "<笔记库>"` |
+| 看目录（限定层级） | `node /skills/block-ref/scripts/bri.js blockFind --file "pages/傲娇.md" --outline --outline-depth 3 --root "<笔记库>"` |
 | **按行读一节** | `node /skills/block-ref/scripts/bri.js blockRef --file "pages/傲娇.md" --start 2624 --end 2630 --root "<笔记库>"` |
 | **引用规模摘要** | `node /skills/block-ref/scripts/bri.js blockNote "pages/傲娇.md" --summary --root "<笔记库>"` |
 | 整篇展开 | `node /skills/block-ref/scripts/bri.js blockNote "pages/傲娇.md" --root "<笔记库>"` |
@@ -114,7 +115,8 @@
 
 1. 读到 `((uuid))` 或 `{{embed ((uuid))}}`，**必须用 `blockRef` 展开**，不要猜，不要跳过，不要仅凭上下文脑补。
 2. **读长笔记前先看目录**：`blockFind --outline --file "pages/X.md"`，拿到每节的行范围与引用数，再用 `blockRef --file X --start N --end M` 精读那一节。
-3. 想扫「这篇引用了些什么、各自多大」，用 `blockNote --summary`。它不做展开，永远不会被截断。
+   > `--outline-depth` 与 `--level` 不是一回事：前者是「列到第 N 级」，后者是「只要第 N 级」。看目录用 `--outline-depth`。
+3. 想扫「这篇引用了些什么、各自多大」，用 `blockNote --summary`。它不做展开，体积通常远低于输出上限。
 4. 只有**确实需要全貌**（通读、校对、做整体摘要）时，才用 `blockNote` 整篇展开。
 5. 想知道某条结论被谁引用，**用 `blockBacklinks`**。
 6. 工具说「不存在」，就如实告诉用户该引用已失效，不要编造内容。
@@ -142,7 +144,7 @@
 - **找主题**：先 `blockFind --query 关键词`，拿到文件名、行号和块标题，再决定读哪几篇。
 - **想知道这篇引用了什么、各自多大**：`blockNote --summary`。
   每处引用只给「行号 + 目标首行 + 子块数 + 字符数」，几十处引用也只占几千字符
-  （本库实测 34 处引用占 4046 字符）。
+  （本库实测 34 处引用占 4046 字节）。真超上限时会明确说明只显示了前多少条。
 - **只读某一块**：`blockRef`，支持一次传多个 UUID。
 - **要引用某个标题块**（需要 UUID）：`blockFind --file X --headings --level N`。
 - **不要用 grep / rg 扫笔记**。你看到的会是几千个 UUID，而且拿不到块的结构（一个块可以跨几十行）。
