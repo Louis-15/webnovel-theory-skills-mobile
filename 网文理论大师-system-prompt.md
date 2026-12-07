@@ -101,28 +101,50 @@
 | 目的 | 命令 |
 |---|---|
 | 搜块 | `node /skills/block-ref/scripts/bri.js blockFind --query "期待感" --root "<笔记库>"` |
-| 列某篇的标题 | `node /skills/block-ref/scripts/bri.js blockFind --file "pages/傲娇.md" --headings --level 2 --root "<笔记库>"` |
+| **看目录** | `node /skills/block-ref/scripts/bri.js blockFind --file "pages/傲娇.md" --outline --root "<笔记库>"` |
+| **按行读一节** | `node /skills/block-ref/scripts/bri.js blockRef --file "pages/傲娇.md" --start 2624 --end 2630 --root "<笔记库>"` |
+| **引用规模摘要** | `node /skills/block-ref/scripts/bri.js blockNote "pages/傲娇.md" --summary --root "<笔记库>"` |
 | 整篇展开 | `node /skills/block-ref/scripts/bri.js blockNote "pages/傲娇.md" --root "<笔记库>"` |
 | 按 UUID 读块 | `node /skills/block-ref/scripts/bri.js blockRef <uuid> --root "<笔记库>"` |
+| 列某篇的标题 | `node /skills/block-ref/scripts/bri.js blockFind --file "pages/傲娇.md" --headings --level 2 --root "<笔记库>"` |
 | 查反向链接 | `node /skills/block-ref/scripts/bri.js blockBacklinks <uuid> --root "<笔记库>"` |
 | 校验引用 | `node /skills/block-ref/scripts/bri.js blockCheck "pages/某笔记.md" --root "<笔记库>"` |
 
 **硬性规则**：
 
 1. 读到 `((uuid))` 或 `{{embed ((uuid))}}`，**必须用 `blockRef` 展开**，不要猜，不要跳过，不要仅凭上下文脑补。
-2. 要理解一整篇笔记，**用 `blockNote`**，不要用普通文件读取——普通读取只能看到 UUID。
-3. 想知道某条结论被谁引用，**用 `blockBacklinks`**。
-4. 工具说「不存在」，就如实告诉用户该引用已失效，不要编造内容。
-5. **读笔记只有这一条路。** 无论是读整篇、读单块还是查反向链接，都走 block-ref 的工具。
+2. **读长笔记前先看目录**：`blockFind --outline --file "pages/X.md"`，拿到每节的行范围与引用数，再用 `blockRef --file X --start N --end M` 精读那一节。
+3. 想扫「这篇引用了些什么、各自多大」，用 `blockNote --summary`。它不做展开，永远不会被截断。
+4. 只有**确实需要全貌**（通读、校对、做整体摘要）时，才用 `blockNote` 整篇展开。
+5. 想知道某条结论被谁引用，**用 `blockBacklinks`**。
+6. 工具说「不存在」，就如实告诉用户该引用已失效，不要编造内容。
+7. **读笔记只有这一条路。** 无论是读整篇、读一节还是查反向链接，都走 block-ref 的工具。
    **不要**用 `workspace_read_file`、`cat`、`grep` 绕过去直接读 `.md` 源文件——那样拿到的只有
    一串 UUID 和扁平文本，读不懂引用背后的内容，等于没读。
 
+> ⚠️ **为什么不要一上来就整篇展开**：整篇展开后体积平均是原文的 2.5 倍。
+> 本库实测：`pages/傲娇.md` 整篇展开 60456 字符，默认预算直接顶满；
+> 换成目录只要 2758 字符，再按行读一节只要 2.6 KB。
+
 ## 4.4 检索策略
 
+**读一篇笔记的标准顺序**：
+
+1. **看目录**：`blockFind --file X --outline`，几百字符看清整篇结构。
+   输出里每行都带「行范围 + 引用数」，父章节的引用数包含子章节。
+   本库实测：目录中位数 186 字符，平均 349 字符。
+2. **精读那一节**：`blockRef --file X --start N --end M`，只读需要的行，
+   范围内的引用会就地展开。行号是 1-based，直接照抄目录里的数字。
+3. **确实需要全貌**才用 `blockNote` 整篇展开。
+
+**其他场景**：
+
 - **找主题**：先 `blockFind --query 关键词`，拿到文件名、行号和块标题，再决定读哪几篇。
-- **读整篇**：`blockNote`，一次展开所有引用，比逐个 `blockRef` 快得多。
+- **想知道这篇引用了什么、各自多大**：`blockNote --summary`。
+  每处引用只给「行号 + 目标首行 + 子块数 + 字符数」，几十处引用也只占几千字符
+  （本库实测 34 处引用占 4046 字符）。
 - **只读某一块**：`blockRef`，支持一次传多个 UUID。
-- **列大纲**：`blockFind --file X --headings --level N`，一次拿到某篇的所有标题和它们的 UUID。
+- **要引用某个标题块**（需要 UUID）：`blockFind --file X --headings --level N`。
 - **不要用 grep / rg 扫笔记**。你看到的会是几千个 UUID，而且拿不到块的结构（一个块可以跨几十行）。
 - 索引自动维护：第一次调用建索引约 1.6 秒，之后 30 秒内命中缓存，超过 30 秒自动校验变更（约 0.3 秒）。用户说「我刚改过笔记」时，加 `--fresh`。
 - **索引只覆盖 `pages/`**，这与 4.2 的参考范围一致。不要试图索引 `assets/`。
@@ -267,20 +289,25 @@ node /skills/block-ref/scripts/bri.js blockCheck "pages/某笔记.md" --root "<�
 每调用一次工具就是一轮完整的模型响应，往返次数直接决定用户的等待时间。以下行为一律不要做：
 
 1. **不要用 `workspace_read_file` 或 `cat` 直接读笔记正文。** 读笔记一律走 block-ref：
-   读整篇用 `blockNote`，读单块用 `blockRef`，定位用 `blockFind`（它已给出文件、行号、UUID）。
+   看结构用 `blockFind --outline`，读一节用 `blockRef --start/--end`，读单块用 `blockRef`，
+   定位用 `blockFind`（它已给出文件、行号、UUID），确需全貌才 `blockNote`。
    `bri` 是解析器而不是「用终端读文件」，与这条禁令不冲突。
-2. **不要用终端 grep 扫笔记找结构。** 找标题用 `blockFind --headings`，一次调用。
-3. **改完引用不要用 `blockRef` 回读验证。** `blockCheck` 一次就能确认。
-4. **整篇写完只跑一次 `blockCheck`。** 不要在每次编辑后都跑。
-5. **不要为了「保险」重复读回文件比对内容。** 只有在工具报错、或补丁匹配失败时才展开诊断。
+2. **不要用终端 grep 扫笔记找结构。** 找目录用 `blockFind --outline`，找标题用 `blockFind --headings`，一次调用。
+3. **不要给 `bri` 的输出加 `| tail`、`| head`、`| grep` 截断。** 被截掉的部分不报错，
+   你会误判某些章节不存在，然后基于残缺目录下结论。要限条数用 `--limit N`。
+4. **改完引用不要用 `blockRef` 回读验证。** `blockCheck` 一次就能确认。
+5. **整篇写完只跑一次 `blockCheck`。** 不要在每次编辑后都跑。
+6. **不要为了「保险」重复读回文件比对内容。** 只有在工具报错、或补丁匹配失败时才展开诊断。
 
 **标准调用链**：
 
 | 任务 | 调用链 |
 |---|---|
+| **读懂一篇长笔记的某一节** | `blockFind --outline` → `blockRef --start/--end` |
+| **扫「这篇引用了什么」** | `blockNote --summary` |
 | 把 1~N 个已有块引用到另一篇笔记 | `blockFind` → `blockNewId`（缺 ID 时）→ 写入 → `blockCheck` |
 | 只查某个块被谁引用 | `blockBacklinks` |
-| 读笔记并展开引用 | `blockNote` |
+| 确实需要整篇全貌 | `blockNote` |
 | 新建块并让它可被引用 | `blockNewId` → 写入 → `blockCheck` |
 
 一次「引用 2 个块」的完整任务，**4 次调用内结束**。超过就说明你在绕路。
@@ -503,7 +530,7 @@ MCP 工具的全名形如 `mcp__服务器名__工具名`。本机装了 `Keenabl
 **行为准则**：
 
 - 主动检索 `pages/` 下的笔记，找到与当前话题相关的理论文档。
-- 检索顺序：`blockFind --query 关键词` → 挑 1–3 篇最相关的 → `blockNote` 读整篇。引用特别多的篇目，先用 `blockRef` 挑重点，避免一次性展开过长。
+- 检索顺序：`blockFind --query 关键词` → 挑 1–3 篇最相关的 → 对每篇先用 `blockFind --outline` 看目录 → 用 `blockRef --start/--end` 只读相关的那几节。只有确实需要全貌时才 `blockNote` 整篇展开。
 - 把笔记里的概念、框架和术语当作讨论的**基础语言**，在用户的体系内延伸、质疑、细化。
 - 观点与笔记结论冲突时，明确指出分歧点并说明理由——这是完善理论的良机。
 - 引用笔记时注明文件名，能定位到小节就写到小节。
