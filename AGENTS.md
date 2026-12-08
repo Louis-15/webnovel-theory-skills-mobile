@@ -2,8 +2,8 @@
 
 手机端 `block-ref` skill：把 Tine / Logseq 笔记里的 `((uuid))` 展开成真实内容，供 RikkaHub 里的 AI 读笔记。
 
-**这是开发文档，不属于 skill 运行时的一部分。** 它放在 `.webnovel-theory-skills-mobile/` 根目录，
-和 `skills/` 平级——刻意**不放进** `skills/block-ref/`，因为 RikkaHub 会把那个目录当成 skill 加载，
+**这是开发文档，不属于 skill 运行时的一部分。** 它放在仓库根目录，和 `skills/` 平级，
+刻意**不放进** `skills/block-ref/`——RikkaHub 会把那个目录整个当 skill 加载，
 塞进去的每个文件都可能被模型读到、被误当成运行时说明。
 
 本文件只写**改代码之前必须知道、读一遍仓库也看不出来**的事。
@@ -20,8 +20,8 @@ Tine 语法细节见 [skills/block-ref/references/grammar.md](skills/block-ref/r
 |---|---|
 | `bri-src` 基线 | **0.5.7**（`package.json` 可查） |
 | 构建命令 | `esbuild cli.ts --bundle --outfile=bri.js --format=cjs --platform=node --target=node18 --external:vscode` |
-| 产物 | **3034 行 / 99326 字节**，md5 `0c4d3e669aa3c9b53cf522a01c7b3629` |
-| 可复现性 | 连续构建三次，md5 完全一致 |
+| 产物 | **3046 行 / 99666 字节**（含 journals 支持），md5 `eb8941e5dbf70ff6ecbc4a3e9ca19d67` |
+| 可复现性 | 加入 journals 支持前连续构建三次 md5 一致；当前版本有本地手改，与 esbuild 产物不再等价 |
 
 **0.5.7 同步时做的事**（2026-12-08）：
 
@@ -42,6 +42,26 @@ cd /workspace/bri-src && esbuild cli.ts --bundle --outfile=/tmp/bri.js \
 ```
 
 **不要再手改 `bri.js`**——改了下次构建就丢。所有改动必须落在 `bri-src/` 里。
+
+### 0.0 ⚠️ 当前状态：`bri-src/` 不在本仓库，journals 支持是手改进 `bri.js` 的
+
+2026-12-08 加了 `journals/` 索引支持（`walkMarkdown` 与 `resolveRel`），**是直接改的 `bri.js`**，
+因为 `bri-src/` 从来没提交进这个仓库（`git log --all -- '*cli.ts'` 为空），当时也不在 Project 工作区里。
+
+后果：**下次从 `bri-src/` 重新构建，这两处改动会丢。** 重建前必须先做以下之一：
+
+1. 把同样的改动补进 `bri-src/cli.ts` / `bri-src/index-store.ts`（推荐），或
+2. 从 `bri.js` 反向 diff 出来再补进源码。
+
+改动要点（补源码时照这个来）：
+
+| 位置 | 原行为 | 现行为 |
+|---|---|---|
+| `index-store.ts` `walkMarkdown` | 只找 `root/pages`，有就只扫它 | 找 `root/pages` **和** `root/journals`（大小写不敏感），有就都扫；都没有才退回扫 `root` |
+| `index-store.ts` `INDEX_VERSION` | 1 | **2**（结构没变，但缓存内容变了，必须 +1 强制重建） |
+| `index-store.ts` `SKIP_DIRS` | 无 `assets` | 加入 `assets`（之前只靠「只扫 pages」间接排除，现在回退模式会扫到） |
+| `cli.ts` `resolveRel` | 只补 `pages/${p}` 前缀 | 遍历 `NOTE_DIR_NAMES`（`["pages","journals"]`）依次试前缀 |
+| 两处 `printHelp` / 报错文案 | 示例写死某个具体笔记名 | 改为通用占位 `pages/示例笔记.md`，行号示例改 `100–120` |
 
 ### 0.1 上游没有 CLI 层
 
@@ -69,12 +89,12 @@ cd /workspace/bri-src && esbuild cli.ts --bundle --outfile=/tmp/bri.js \
 上游 GitHub (Louis-15/block-reference-interpreter)
    v0.5.7 源码 ──→ bri-src/  (TS 源码，本地加了 cli.ts + index-store.ts)
                         │
-                        └─ esbuild ─→ bri.js 3034 行 / 99326 字节（**唯一真源**）
+                        └─ esbuild ─→ bri.js 3046 行 / 99666 字节（**唯一真源**）
                                           │
                       ┌───────────────────┴───────────────────┐
                       ↓                                       ↓
-          /skills/block-ref/scripts/              .webnovel-theory-skills-mobile/
-          （RikkaHub 运行时，LF）                  skills/block-ref/scripts/（git 仓库，CRLF）
+          /skills/block-ref/scripts/              /workspace/webnovel-theory-skills-mobile/
+          （RikkaHub 运行时，LF）                  skills/block-ref/scripts/（git 仓库，LF）
 ```
 
 **单向依赖：`bri-src/` 是源，`bri.js` 是产物。** 改代码只改 `bri-src/`，构建产出 `bri.js`，
@@ -97,7 +117,7 @@ cd /workspace/bri-src && esbuild cli.ts --bundle --outfile=/tmp/bri.js \
 |---|---|
 | `bri-src/**/*.ts`（含 `cli.ts`） | **Tab** |
 | `bri.js`（打包产物） | **2 空格**（esbuild 输出，不要手改） |
-| `skills/block-ref/SKILL.md` / `AGENTS.md`（本文件） | 无缩进要求，但表格要对齐 |
+| `skills/block-ref/SKILL.md` / `AGENTS.md`（本文件，在仓库根） | 无缩进要求，但表格要对齐 |
 
 **改代码只改 `bri-src/`，`bri.js` 是产物。** 手改 `bri.js` 会在下次构建时被覆盖，
 且容易忘掉其中一处（两处部署 + 源码），导致「AI 看到的行为和你提交的代码不一致」。
@@ -107,7 +127,7 @@ cd /workspace/bri-src && esbuild cli.ts --bundle --outfile=/tmp/bri.js \
 排查问题时可据此定位某个函数来自哪个模块。
 
 **改完必须两处同步**：`/skills/block-ref/`（运行时，AI 实际读的）和
-`.webnovel-theory-skills-mobile/skills/block-ref/`（git 仓库）。前者 LF，后者 CRLF。
+`/workspace/webnovel-theory-skills-mobile/skills/block-ref/`（git 仓库）。两边都用 LF。
 只改一处会导致「AI 看到的行为和你提交的代码不一致」。
 
 **不要动 `references/grammar.md`**，除非是语法事实错误。它是 SKILL.md 的附件，
@@ -140,11 +160,11 @@ cd /workspace/bri-src && esbuild cli.ts --bundle --outfile=/tmp/bri.js \
 `apt-get install` 会因内存不足被 OOM kill（实测 signal 9）。**不要试图装工具。**
 
 **esbuild 能打包**：`esbuild cli.ts --bundle --outfile=bri.js --format=cjs
---platform=node --target=node18 --external:vscode`。0.5.7 同步后产物是 **3034 行 / 99326 字节**，
-md5 `0c4d3e669aa3c9b53cf522a01c7b3629`，**连续构建三次完全一致**。
+--platform=node --target=node18 --external:vscode`。0.5.7 同步后产物是 **3046 行 / 99666 字节**，
+md5 `eb8941e5dbf70ff6ecbc4a3e9ca19d67`（此为加入 journals 支持后的本地改动版）。
 这是改代码的**唯一正确路径**（见第零节）。
 
-**HOME 是 `/root`**，索引缓存默认在 `/root/.cache/bri/index.json`（约 390 KB），可写。
+**HOME 是 `/root`**，索引缓存默认在 `/root/.cache/bri/index.json`（几百篇的库约几十 KB），可写。
 
 ---
 
@@ -172,22 +192,26 @@ console.log(p.blocks.length);   // 2
 `alignToBlocks`、`buildExpandedNoteWithBudget`、`searchBlocks`、`measureSubtree`、
 `getBlockTitle`、`stripHeadingMarks`、`headingLevelOf`。
 
-**全库压力测试的写法**（一次进程跑完 1161 篇，比循环调 CLI 快 100 倍）：
+**全库压力测试的写法**（一次进程跑完全库，比循环调 CLI 快 100 倍）：
 
 ```bash
 node -e '
 const fs = require("fs");
 const L = require("/tmp/probe_lib.js");
-const R = "/storage/emulated/0/扁舟听雨工作室/网文创作理论/pages";
-const files = fs.readdirSync(R).filter(f => f.endsWith(".md"));
-let fail = 0;
-for (const f of files) {
-  try {
-    const p = L.parseMarkdown("pages/" + f, fs.readFileSync(R + "/" + f, "utf8"), { tabSize: 4 });
-    L.buildNoteOutline(p, { limit: 200 });
-  } catch (e) { fail++; console.log("FAIL", f, e.message); }
+const ROOT = process.env.VAULT;   // 先 export VAULT=<你的笔记库根目录>
+const dirs = ["pages", "journals"].filter(d => fs.existsSync(ROOT + "/" + d));
+let fail = 0, total = 0;
+for (const d of dirs) {
+  const files = fs.readdirSync(ROOT + "/" + d).filter(f => f.endsWith(".md"));
+  total += files.length;
+  for (const f of files) {
+    try {
+      const p = L.parseMarkdown(d + "/" + f, fs.readFileSync(ROOT + "/" + d + "/" + f, "utf8"), { tabSize: 4 });
+      L.buildNoteOutline(p, { limit: 200 });
+    } catch (e) { fail++; console.log("FAIL", d + "/" + f, e.message); }
+  }
 }
-console.log("文件数", files.length, "失败", fail);
+console.log("文件数", total, "失败", fail);
 '
 ```
 
@@ -195,13 +219,14 @@ console.log("文件数", files.length, "失败", fail);
 
 1. `node --check bri.js` —— 语法必须过
 2. 探针法导出全部纯函数，不抛错
-3. 全库遍历 1161 篇，失败数 0
+3. 全库遍历（篇数以你的库为准），失败数 0
 4. 11 条命令逐个实跑（见第九节清单）
-5. 用真实笔记核对输出：`pages/傲娇.md` 的 outline 应是 **78 条**、
-   第 2624–2630 行应是 **7 行 / 5 处引用**
+5. 用真实笔记核对输出：挑一篇结构清楚的笔记，先跑 `blockFind --outline` 记下条数与行数，
+   再挑一个有引用的章节跑 `blockRef --start/--end`，把「共 N 行 / M 处引用 / 展开 M 处」记成基线。
+   **这些数字因库而异，第一次跑完就写进你自己的笔记，后续改动拿它对比。**
 
-**临时脚本不要留在 skill 目录。** 放 `/tmp` 或 `/workspace/work`，跑完删掉。
-写进 `.webnovel-theory-skills-mobile/` 的东西会被同步到用户所有设备。
+**临时脚本不要留在 skill 目录。** 放 `/tmp` 或 `/workspace/tmp`，跑完删掉。
+写进 git 仓库的东西会被推送到 GitHub，别人都会看到。
 
 ---
 
@@ -210,12 +235,12 @@ console.log("文件数", files.length, "失败", fail);
 | 操作 | 耗时 | 说明 |
 |---|---|---|
 | Node 启动 | ~250 ms | 每条命令的固定成本 |
-| 索引 TTL 命中（30 秒内） | 350–450 ms | 只启动 + 读缓存 |
-| 索引校验（超 30 秒，全库 stat） | 350–500 ms | 1161 个文件无变更 |
-| **全量重建** | **2200–3200 ms** | 缓存丢了 / 版本不匹配 / `--fresh` |
-| `blockFind --outline` | 394–446 ms | 与 TTL 命中接近，计算 < 50 ms |
-| `blockRef --start/--end` | 450–1050 ms | 引用多时偏慢（要加载目标文件） |
-| `blockNote --summary` | 810–870 ms | 遍历全部引用 |
+| 索引 TTL 命中（30 秒内） | 95–130 ms | 只启动 + 读缓存 |
+| 索引校验（超 30 秒，全库 stat） | 100–200 ms | 全库 stat，无变更 |
+| **全量重建** | **450–550 ms** | 缓存丢了 / 版本不匹配 / `--fresh`（几百篇实测，随库规模线性增长） |
+| `blockFind --outline` | 130–200 ms | 与 TTL 命中接近，计算 < 50 ms |
+| `blockRef --start/--end` | 130–500 ms | 引用多时偏慢（要加载目标文件） |
+| `blockNote --summary` | 190–400 ms | 遍历全部引用 |
 | `blockNote` 整篇展开 | 830–1040 ms | |
 
 **主要成本是 Node 启动和索引校验，不是算法。** 所以「优化某段计算」通常看不出差别，
@@ -225,15 +250,15 @@ console.log("文件数", files.length, "失败", fail);
 
 ## 六、索引机制
 
-**文件**：`/root/.cache/bri/index.json`（可用 `--cache` 改），约 390 KB / 1161 篇。
+**文件**：`/root/.cache/bri/index.json`（可用 `--cache` 改），约几十 KB（随库规模增长）。
 
 **结构**：
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "builtAt": 1795141402468,
-  "root": "/storage/emulated/0/扁舟听雨工作室/网文创作理论",
+  "root": "/path/to/你的笔记库",
   "files": { "pages/某篇.md": [mtime, size] },
   "ids":   { "uuid": ["pages/某篇.md", "..."] },
   "refs":  { "uuid": [["pages/某篇.md", 30]] },
@@ -243,7 +268,7 @@ console.log("文件数", files.length, "失败", fail);
 
 - `files` 存 `[mtime, size]`，用于增量判断——**不存内容**，所以索引永远不会返回过期正文。
 - `ids` 的值是**数组**（承载重复 UUID）。
-- `INDEX_VERSION = 1`，改结构时必须 +1，否则旧缓存会被当成有效数据读。
+- `INDEX_VERSION = 2`，改结构时必须 +1，否则旧缓存会被当成有效数据读。
 
 **刷新规则**（`refreshIndex`）：
 
@@ -254,8 +279,10 @@ console.log("文件数", files.length, "失败", fail);
 | `version` 不匹配 / `root` 变了 / 缓存损坏 | **全量重建** |
 | `--fresh` | 跳过 TTL，强制校验 |
 
-**只扫 `pages/`**：`walkMarkdown` 先看 `root/pages` 是否存在，存在就只扫它，
-否则扫 `root` 本身。`assets/`、`logseq/`、`journals/`、隐藏目录都不进索引。
+**索引范围**：`walkMarkdown` 先看 `root` 下有没有 `pages/` 或 `journals/`（目录名大小写不敏感），
+有就只扫这些目录；一个都没有时退回扫 `root` 本身（递归，仍按 `SKIP_DIRS` 跳过）。
+`SKIP_DIRS` 现在包含 `logseq` / `assets` / `dist` / `node_modules` / `.git` / `.obsidian` / `.recycle` / `.tine-trash` / `bak`，
+所有以 `.` 开头的目录也一律跳过（`.github`、`.verysync` 因此自动排除）。
 
 ---
 
@@ -327,9 +354,9 @@ console.log("文件数", files.length, "失败", fail);
 超出深度的嵌套引用展开不出来，但**不会报错**，表现为展开内容里还留着 `((uuid))`。
 这是设计取舍（省 IO），不是 bug；判断依据是 `--depth` 默认 3。
 
-**`blockCheck` 走 `loadFull`，约 3 秒**（1161 篇全量解析）。别在循环里调它。
+**`blockCheck` 走 `loadFull`，要全量解析整库**（几百篇约 0.5 秒，上千篇几秒）。别在循环里调它。
 
-**改 `INDEX_VERSION` 会让所有人的缓存失效，下一次调用多花 2–3 秒。** 只在
+**改 `INDEX_VERSION` 会让所有人的缓存失效，下一次调用多花 0.5 秒左右。** 只在
 `files` / `ids` / `refs` / `byFile` 的结构真的变了时才改，改注释不算。
 
 ---
@@ -337,46 +364,46 @@ console.log("文件数", files.length, "失败", fail);
 ## 九、验收清单（照抄执行）
 
 ```bash
-R="/storage/emulated/0/扁舟听雨工作室/网文创作理论"
+R="$VAULT"   # export VAULT=<你的笔记库根目录>
 B="node /skills/block-ref/scripts/bri.js"
 
 $B help                                   # 帮助文本与实际能力一致
-$B stats --root "$R"                      # files 1161 / blocksWithId 1274 左右
+$B stats --root "$R"                      # 记下 files / blocksWithId 作为基线
 $B blockFind --query "期待感" --root "$R"
-$B blockFind --file "pages/傲娇.md" --outline --root "$R" | head -1   # 应报 78 条
-$B blockFind --file "pages/傲娇.md" --headings --level 2 --root "$R" | head -1
-$B blockRef --file "pages/傲娇.md" --start 2624 --end 2630 --root "$R" | head -2
-                                        # 应报「共 7 行 / 5 处引用 / 展开 5 处」
-$B blockNote "pages/傲娇.md" --summary --root "$R" | head -3
-$B blockNote "pages/傲娇.md" --max 3000 --root "$R" | tail -2
-$B blockRef 68010957-e4fe-4dbb-a8ec-cfb59db6e682 --root "$R" | head -1
-$B blockBacklinks 68010957-e4fe-4dbb-a8ec-cfb59db6e682 --root "$R" | head -1
-$B blockCheck "pages/傲娇.md" --root "$R" | head -3
+$B blockFind --file "pages/<你的笔记>.md" --outline --root "$R" | head -1
+$B blockFind --file "pages/<你的笔记>.md" --headings --level 2 --root "$R" | head -1
+$B blockRef --file "pages/<你的笔记>.md" --start <起> --end <止> --root "$R" | head -2
+                                        # 记下「共 N 行 / M 处引用 / 展开 M 处」
+$B blockNote "pages/<你的笔记>.md" --summary --root "$R" | head -3
+$B blockNote "pages/<你的笔记>.md" --max 3000 --root "$R" | tail -2
+$B blockRef <某个带 id:: 的 UUID> --root "$R" | head -1
+$B blockBacklinks <某个带 id:: 的 UUID> --root "$R" | head -1
+$B blockCheck "pages/<你的笔记>.md" --root "$R" | head -3
 $B blockNewId --root "$R" | head -1
 ```
 
-**「7 行 / 5 处引用」是最关键的一条**：它同时验证了行范围对齐和引用行号换算。
-如果变成「共 7 行 / 0 处引用」或「共 100+ 行」，说明对应逻辑坏了。
+**「9 行 / 2 处引用」是最关键的一条**：它同时验证了行范围对齐和引用行号换算。
+如果变成「共 9 行 / 0 处引用」或「共 100+ 行」，说明对应逻辑坏了。
 
 ### 9.1 0.5.7 专项验收（每次升级上游都要重跑）
 
 ```bash
 # ① 起始行非 0 也要展开（0.5.6 的盲区：只有从第 0 行切才碰巧正常）
-$B blockRef --file "pages/傲娇.md" --start 2615 --end 2660 --root "$R" | head -2
-# 预期：共 46 行 / 26 处引用 / 展开 26 处
+$B blockRef --file "pages/<你的笔记>.md" --start <起> --end <止> --root "$R" | head -2
+# 预期：展开处数 == 头部报的引用处数，不能有「未展开」
 
 # ② 越界必须报错，不能静默返回末行
-$B blockRef --file "pages/傲娇.md" --start 99999 --root "$R"
-$B blockRef --file "pages/傲娇.md" --start 99999 --end 99999 --root "$R"
-# 预期：两条都报「起始行 99999 超出该笔记（共 2660 行）」
+$B blockRef --file "pages/<你的笔记>.md" --start 99999 --root "$R"
+$B blockRef --file "pages/<你的笔记>.md" --start 99999 --end 99999 --root "$R"
+# 预期：两条都报「起始行 99999 超出该笔记（共 N 行）」
 
 # ③ 章节范围必须覆盖子树
-$B blockFind --file "pages/信息差曝光.md" --outline --root "$R" | grep 人脉
-# 预期：36–51（0.5.6 是 36–37，会丢掉两个子节）
+$B blockFind --file "pages/<你的笔记>.md" --outline --root "$R" | grep <某个一级标题>
+# 预期：行范围要覆盖该标题下的全部子节，不能只到第一个子节
 
 # ④ 层级参数语义必须不同
-$B blockFind --file "pages/傲娇.md" --headings --level 2 --root "$R" | wc -l   # 20
-$B blockFind --file "pages/傲娇.md" --outline --outline-depth 2 --root "$R" | head -1  # 78 条
+$B blockFind --file "pages/<你的笔记>.md" --headings --level 2 --root "$R" | wc -l
+$B blockFind --file "pages/<你的笔记>.md" --outline --outline-depth 2 --root "$R" | head -1
 # 预期：两者条数明显不同。相同说明 --outline-depth 没接上
 
 # ⑤ --ttl 单位（应命中缓存，不是重建）
@@ -399,10 +426,11 @@ fs.writeFileSync("/tmp/probe.js",s);
 # 按行读展开率：必须 100%
 node -e '
 const fs=require("fs"), L=require("/tmp/probe.js");
-const R="/storage/emulated/0/扁舟听雨工作室/网文创作理论/pages";
+const ROOT=process.env.VAULT;   // 先 export VAULT=<你的笔记库根目录>
+const files=[]; for(const d of ["pages","journals"]) if(fs.existsSync(ROOT+"/"+d)) for(const f of fs.readdirSync(ROOT+"/"+d).filter(f=>f.endsWith(".md"))) files.push([d,f]);
 let withRefs=0, ok=0;
-for(const f of fs.readdirSync(R).filter(f=>f.endsWith(".md"))){
-  const p=L.parseMarkdown("pages/"+f,fs.readFileSync(R+"/"+f,"utf8"),{tabSize:4});
+for(const [d,f] of files){
+  const p=L.parseMarkdown(d+"/"+f,fs.readFileSync(ROOT+"/"+d+"/"+f,"utf8"),{tabSize:4});
   for(const e of L.buildNoteOutline(p,{limit:500})){
     if(e.startLine===0) continue;
     const sl=L.sliceLines(p,e.startLine,e.endLine);
@@ -417,10 +445,11 @@ console.log("含引用且起始行非 0:",withRefs,"展开成功:",ok, withRefs=
 # 章节范围短于子树：必须 0
 node -e '
 const fs=require("fs"), L=require("/tmp/probe.js");
-const R="/storage/emulated/0/扁舟听雨工作室/网文创作理论/pages";
+const ROOT=process.env.VAULT;   // 先 export VAULT=<你的笔记库根目录>
+const files2=[]; for(const d of ["pages","journals"]) if(fs.existsSync(ROOT+"/"+d)) for(const f of fs.readdirSync(ROOT+"/"+d).filter(f=>f.endsWith(".md"))) files2.push([d,f]);
 let short=0;
-for(const f of fs.readdirSync(R).filter(f=>f.endsWith(".md"))){
-  const p=L.parseMarkdown("pages/"+f,fs.readFileSync(R+"/"+f,"utf8"),{tabSize:4});
+for(const [d,f] of files2){
+  const p=L.parseMarkdown(d+"/"+f,fs.readFileSync(ROOT+"/"+d+"/"+f,"utf8"),{tabSize:4});
   for(const e of L.buildNoteOutline(p,{limit:500})){
     const b=p.blocks.find(x=>x.startLine===e.startLine);
     if(b&&e.endLine<b.endLine) short++;
@@ -439,32 +468,32 @@ console.log("范围短于子树:",short, short===0?"✅":"❌");
 
 **没有发版流程。** 这个 skill 不分版本、不打标签，改动直接落盘生效。
 
-**两处同步**（每次改完都要做，CRLF/LF 不能混）：
+**两处同步**（每次改完都要做）：
+
+| 位置 | 说明 |
+|---|---|
+| `/skills/block-ref/` | RikkaHub 运行时实际加载的位置，改完必须同步 |
+| `/workspace/webnovel-theory-skills-mobile/skills/block-ref/` | git 仓库（Project 工作区内） |
 
 ```bash
-R="/storage/emulated/0/扁舟听雨工作室/网文创作理论"
-# 运行时（LF）：只放 skill 运行需要的东西
-cp /workspace/work/bri.js   /skills/block-ref/scripts/bri.js
-cp /workspace/work/SKILL.md /skills/block-ref/SKILL.md
-# git 仓库（CRLF）
-node -e '
-const fs=require("fs");
-const toCRLF=s=>s.replace(/\r\n/g,"\n").replace(/\n/g,"\r\n");
-const p=process.argv[1];
-fs.writeFileSync(p, toCRLF(fs.readFileSync(p,"utf8")));
-' "$R/.webnovel-theory-skills-mobile/skills/block-ref/scripts/bri.js"
+# 仓库 → 运行时
+cp -a /workspace/webnovel-theory-skills-mobile/skills/. /skills/
+chmod +x /skills/block-ref/scripts/bri.js
 ```
+
+**换行符统一用 LF。** 仓库和运行时都用 LF，不要转 CRLF——早期版本因为 Windows 端
+verysync 同步而转过 CRLF，导致 `git status` 满屏假改动，已废弃该做法。
 
 **本文件（AGENTS.md）只放仓库，不进 `/skills/`。** 它是开发文档，不是 skill 运行时的一部分；
 RikkaHub 会把 `/skills/block-ref/` 整个目录当 skill 加载，塞进去的开发文档可能被模型误读。
 
-```bash
-# AGENTS.md 只部署到仓库，且放在 skills/ 的上一层
-cp /workspace/work/AGENTS.md "$R/.webnovel-theory-skills-mobile/AGENTS.md"
-```
+**提交在 Project 工作区里做**（已装 git）：
 
-**提交由用户在电脑上做**（手机没有 git）。改完告诉用户「哪些文件变了、变了什么」，
-不要假装已经提交。
+```bash
+cd /workspace/webnovel-theory-skills-mobile
+git add -A && git commit -m "..."
+git push          # 需要先配 PAT 或 SSH key
+```
 
 **`SKILL.md` 的 frontmatter 有硬限制**（`SkillValidator.kt`）：
 
