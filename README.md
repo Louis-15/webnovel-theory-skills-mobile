@@ -4,17 +4,11 @@
 
 ## 包含
 
-| Skill | 说明 |
-|---|---|
-| `kaichecihui` | 网文开车词汇生成，间接表达与谐音梗 |
+目前仓库里没有 skill。
 
-## 不包含
-
-块引用解读工具已拆分到独立仓库：
-
-- [block-reference-interpreter-mobile](https://github.com/Louis-15/block-reference-interpreter-mobile)
-
-那个仓库里有 skill 本体、开发文档和配套系统提示词，跟本仓库无依赖关系。
+`kaichecihui`（网文开车词汇）已并入系统提示词
+[RikkaHub-网文开车词汇大师.md](https://github.com/Louis-15/System-Prompt)，
+移动端不再单独加载这个 skill。以后有需要再往这里放新的 skill。
 
 ## 安装
 
